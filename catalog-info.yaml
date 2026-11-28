@@ -117,9 +117,9 @@ metadata:
   title: Flight simulator HTTP API
   description: >-
     Local demo controls: GET /scenarios/flights and POST /scenarios/delay.
-    Called by the ops dashboard. OpenAPI 3 document exported from the running
-    code (openapi/flight-simulator.json). The document is thin: minimal-API
-    endpoints declare no response types yet.
+    Called by the ops dashboard. OpenAPI document exported at build time by the
+    built-in generator (openapi/flight-simulator.json); Scalar UI at /scalar in
+    Development. Thin: the minimal-API endpoints declare no response types yet.
   annotations:
     github.com/project-slug: aeroflow-air/aeroflow-local
 spec:

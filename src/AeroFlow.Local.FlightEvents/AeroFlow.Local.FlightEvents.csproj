@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Aspire.Azure.Messaging.ServiceBus" Version="9.5.2" />
+    <PackageReference Include="Aspire.Azure.Messaging.ServiceBus" Version="13.6.5" />
   </ItemGroup>
 
 </Project>

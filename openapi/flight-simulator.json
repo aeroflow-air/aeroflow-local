@@ -1,5 +1,5 @@
 {
-  "openapi": "3.0.4",
+  "openapi": "3.1.1",
   "info": {
     "title": "AeroFlow Flight Simulator API",
     "description": "Local demo controls for the flight simulator: list flights that can be delayed and ask for a delay. Changes only the simulated flights; everything downstream arrives as normal flight-events.",
@@ -44,22 +44,30 @@
   "components": {
     "schemas": {
       "DelayRequest": {
+        "required": [
+          "flightNumber",
+          "minutes"
+        ],
         "type": "object",
         "properties": {
           "flightNumber": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "minutes": {
-            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
             "format": "int32"
           },
           "reason": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
-        "additionalProperties": false
+        }
       }
     }
   },

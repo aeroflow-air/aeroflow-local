@@ -6,7 +6,7 @@ Production hosting stays on Azure Container Apps via `workload.yaml`. This repo 
 
 ## Prerequisites
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (8.0.4xx or later)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (10.0.100 or later; `global.json` rolls forward to the latest 10.0.x feature band). This repo targets `net10.0`; the sibling `svc-*` repos still target `net8.0`, which the AppHost references without trouble
 - **Docker Desktop** (or another free container runtime) **running** — Service Bus emulator, SQL Server companion, and Keycloak
 - About **4 GB free RAM** for the SQL Server image used by the Service Bus emulator (plus headroom for Keycloak and the .NET projects)
 - Git
@@ -248,9 +248,10 @@ Exact Entra product choice remains with #51; this is the local plug-in only.
 
 ```bash
 dotnet build AeroFlow.Local.sln
+dotnet test AeroFlow.Local.sln
 ```
 
-Requires the sibling clone layout above.
+Requires the sibling clone layout above and the .NET 10 SDK.
 
 ## Related
 
@@ -274,3 +275,9 @@ simulated event. The dashboard itself still never publishes events or writes to 
   svc-gate-allocation retimes the gate window (a `GateChanged` "retimed" event in the stream).
 - Simulator endpoints (local demo only, no auth): `GET /scenarios/flights`, `POST /scenarios/delay`
   `{ "flightNumber": "BA123", "minutes": 45, "reason": "optional" }`.
+
+### Simulator API docs
+
+The simulator follows [ADR-0015](https://github.com/aeroflow-air/platform-handbook/blob/main/docs/decisions/0015-api-documentation-openapi-scalar.md) on the net9+ path: the built-in generator (`AddOpenApi` / `MapOpenApi`) serves `/openapi/v1.json`, and Scalar serves `/scalar`. Both are on when `ApiDocs:Enabled` is true (set in `appsettings.Development.json`, so on under Aspire) and off otherwise.
+
+Every build also exports the document to `openapi/flight-simulator.json` (`Microsoft.Extensions.ApiDescription.Server`), which `catalog-info.yaml` points at. The export needs no Service Bus. Commit the file after changing an endpoint; the build rewrites it, so it shows in `git diff`. `OpenApiExportTests` fails if the file and the live document disagree.

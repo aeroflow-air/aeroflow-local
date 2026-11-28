@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AeroFlow.Local.FlightSimulator;
@@ -9,16 +10,15 @@ using Xunit;
 namespace AeroFlow.Local.FlightSimulator.Tests;
 
 /// <summary>
-/// Keeps openapi/flight-simulator.json (catalogued by Backstage, ADR-0024) equal to the document the
-/// service really serves. After an API change, regenerate with
-/// <c>UPDATE_OPENAPI=1 dotnet test --filter OpenApiExportTests</c> and commit the file.
+/// openapi/flight-simulator.json is written at build time by Microsoft.Extensions.ApiDescription.Server
+/// (see the simulator's csproj) and catalogued by Backstage (ADR-0024). These tests prove the exported file is the
+/// document the running app serves, and that the Scalar UI is on when docs are enabled (ADR-0015).
+/// Commit the file after any API change: the build rewrites it, so it shows up in <c>git diff</c>.
 /// </summary>
 public sealed class OpenApiExportTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    [Fact]
-    public async Task Checked_in_openapi_file_matches_the_generated_document()
-    {
-        var client = factory.WithWebHostBuilder(b =>
+    private HttpClient DocsEnabledClient() =>
+        factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("ApiDocs:Enabled", "true");
             // No Service Bus in tests: drop the publishing worker.
@@ -31,20 +31,54 @@ public sealed class OpenApiExportTests(WebApplicationFactory<Program> factory) :
             });
         }).CreateClient();
 
-        var generated = Normalise(await client.GetStringAsync("/openapi/v1.json"));
+    [Fact]
+    public async Task Build_time_openapi_file_matches_the_live_document()
+    {
+        var live = Normalise(await DocsEnabledClient().GetStringAsync("/openapi/v1.json"));
         var path = SpecPath();
 
-        if (Environment.GetEnvironmentVariable("UPDATE_OPENAPI") == "1")
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, generated);
-            return;
-        }
-
-        Assert.True(File.Exists(path), $"{path} is missing. Run UPDATE_OPENAPI=1 dotnet test --filter OpenApiExportTests.");
+        Assert.True(File.Exists(path), $"{path} is missing. Build the FlightSimulator project to generate it.");
         Assert.True(
-            Normalise(await File.ReadAllTextAsync(path)) == generated,
-            "openapi/flight-simulator.json is out of date. Run UPDATE_OPENAPI=1 dotnet test --filter OpenApiExportTests and commit it.");
+            Normalise(await File.ReadAllTextAsync(path)) == live,
+            "openapi/flight-simulator.json differs from the live /openapi/v1.json. Rebuild the FlightSimulator project and commit the file.");
+    }
+
+    [Fact]
+    public async Task Openapi_document_lists_the_scenario_endpoints()
+    {
+        using var doc = JsonDocument.Parse(await DocsEnabledClient().GetStringAsync("/openapi/v1.json"));
+        var paths = doc.RootElement.GetProperty("paths");
+
+        Assert.True(paths.TryGetProperty("/scenarios/flights", out _), "missing path /scenarios/flights");
+        Assert.True(paths.TryGetProperty("/scenarios/delay", out _), "missing path /scenarios/delay");
+    }
+
+    [Fact]
+    public async Task Scalar_ui_is_served()
+    {
+        var response = await DocsEnabledClient().GetAsync("/scalar");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Docs_are_off_unless_enabled()
+    {
+        var client = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("ApiDocs:Enabled", "false");
+            b.ConfigureServices(s =>
+            {
+                foreach (var d in s.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(FlightSimulatorWorker)).ToList())
+                {
+                    s.Remove(d);
+                }
+            });
+        }).CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/scalar")).StatusCode);
     }
 
     private static string SpecPath()
@@ -61,6 +95,12 @@ public sealed class OpenApiExportTests(WebApplicationFactory<Program> factory) :
             "flight-simulator.json");
     }
 
-    private static string Normalise(string json) =>
-        JsonNode.Parse(json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n") + "\n";
+    // The live document adds a "servers" entry from the request's host (http://localhost/ in the test host); the
+    // build-time export has no request, so it has none. That is the only difference we expect, so drop it.
+    private static string Normalise(string json)
+    {
+        var node = JsonNode.Parse(json)!.AsObject();
+        node.Remove("servers");
+        return node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n");
+    }
 }
